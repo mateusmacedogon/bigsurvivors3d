@@ -7,6 +7,7 @@ import type { MetaBonuses } from './save';
 import { updateSetting } from './settings';
 import { buildBottle, buildDroneMesh, buildShip, buildBrenoMesh, type ShipRig } from './ships';
 import { GhostPool, RibbonTrail } from './effects';
+import { disposeModel } from './modelStyle';
 import { SHIELD_FRAG, SHIELD_VERT } from './shaders';
 import { GLYPHS } from './projectiles';
 import type { Game } from './game';
@@ -2462,5 +2463,6 @@ export class Player {
       this.brenoCompanion = null;
     }
     this.ghosts.clearAll();
+    disposeModel(this.rig.group);
   }
 }

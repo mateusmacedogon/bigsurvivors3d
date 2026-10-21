@@ -26,6 +26,7 @@ import { PickupSystem, type PickupKind } from './pickups';
 import { Player, UPGRADE_TO_SECONDARY } from './player';
 import { Boss } from './boss';
 import { buildShip, type ShipRig } from './ships';
+import { createStudioEnvironment, disposeModel } from './modelStyle';
 import { ArenaPropManager } from './arenaProps';
 import { GroundHazardSystem } from './groundHazards';
 import { JuliaHeartSystem } from './juliaHearts';
@@ -139,6 +140,8 @@ export class Game {
   private lastT = 0;
   private fps = 60;
   private disposed = false;
+  private studioEnvironment: THREE.WebGLRenderTarget;
+  private unsubscribeSettings: () => void;
   private heroId: HeroId = 'big';
   onPhaseChange: ((p: GamePhase) => void) | null = null;
 
@@ -182,6 +185,9 @@ export class Game {
     this.composer.addPass(this.fxaaPass);
 
     this.world = new World(this.scene);
+    this.studioEnvironment = createStudioEnvironment(this.renderer);
+    this.scene.environment = this.studioEnvironment.texture;
+    this.scene.environmentIntensity = 0.8;
     this.input = new Input(canvas);
     this.particles = new ParticleSystem(this.scene);
     this.vfx = new CombatVfx(this.scene);
@@ -203,7 +209,7 @@ export class Game {
     this.arenaEvents = new ArenaEventManager(this.scene);
 
     this.applySettings(loadSettings());
-    onSettingsChange(s => this.applySettings(s));
+    this.unsubscribeSettings = onSettingsChange(s => this.applySettings(s));
 
     this.setShowcaseHero('big');
     window.addEventListener('resize', this.onResize);
@@ -217,6 +223,14 @@ export class Game {
     this.audio.setSfxVolume(s.sfxVolume);
     this.graphicsQuality = s.graphicsQuality;
     this.vfx.setQuality(s.graphicsQuality);
+    this.world.setQuality(s.graphicsQuality);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, s.graphicsQuality === 'high' ? 1.5 : s.graphicsQuality === 'medium' ? 1.15 : 0.85);
+    if (this.renderer.getPixelRatio() !== pixelRatio) {
+      this.renderer.setPixelRatio(pixelRatio);
+      this.composer.setPixelRatio(pixelRatio);
+      this.onResize();
+    }
+    this.bloom.enabled = s.graphicsQuality !== 'low';
     this.numbers.mode = s.damageNumbers;
     if (this.bloom) {
       if (s.graphicsQuality === 'low') this.bloom.strength = 0.18;
@@ -255,9 +269,15 @@ export class Game {
     window.removeEventListener('resize', this.onResize);
     this.input.dispose();
     this.audio.stopMusic();
+    this.unsubscribeSettings();
+    this.clearWorld();
+    if (this.showcase) disposeModel(this.showcase.group);
+    this.studioEnvironment.dispose();
     this.juliaHearts.dispose();
     this.vfx.dispose();
     this.groundHazards.dispose();
+    this.bloom.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
   }
 
@@ -271,8 +291,9 @@ export class Game {
   // Fluxo de partida
   // =====================================================================
   setShowcaseHero(id: HeroId) {
+    if (this.showcase && this.showcaseHero === id) return;
     this.showcaseHero = id;
-    if (this.showcase) this.scene.remove(this.showcase.group);
+    if (this.showcase) disposeModel(this.showcase.group);
     this.showcase = buildShip(id);
     this.showcase.group.position.set(0, 2, 0);
     this.scene.add(this.showcase.group);
@@ -292,7 +313,7 @@ export class Game {
     this.ascensionChoice = null;
     this.pendingAscension = false;
     this.clearWorld();
-    if (this.showcase) { this.scene.remove(this.showcase.group); this.showcase = null; }
+    if (this.showcase) { disposeModel(this.showcase.group); this.showcase = null; }
     const hero = heroById(heroId);
     this.player = new Player(this.scene, hero, getMetaBonuses(), this.projectiles.glyphAtlas);
     this.player.aimMode = loadSettings().aimMode;
@@ -569,12 +590,12 @@ export class Game {
       this.shockUniforms[i].set(this.shockProjection.x * 0.5 + 0.5, this.shockProjection.y * 0.5 + 0.5, s.age, visible ? s.power : 0);
     }
     u.uTime.value += realDt;
-    u.uChroma.value = 0.18 + this.chromaV * 1.6 + (this.player?.dashing ? 0.8 : 0);
+    u.uChroma.value = 0.04 + this.chromaV * 1.1 + (this.player?.dashing ? 0.5 : 0);
     u.uFlash.value = this.flashV;
     (u.uFlashColor.value as THREE.Color).copy(this.flashColor);
     u.uDesat.value = this.phase === 'paused' || this.phase === 'levelup' ? 0.4 : this.phase === 'gameover' ? 0.6 : 0;
-    u.uVignette.value = 0.85 + this.hurtV * 0.7;
-    u.uGrain.value = 0.045;
+    u.uVignette.value = 0.56 + this.hurtV * 0.7;
+    u.uGrain.value = 0.012;
     const qualityMult = this.graphicsQuality === 'low' ? 0.40 : this.graphicsQuality === 'medium' ? 0.71 : 1.0;
     this.bloom.strength = (0.45 + this.flashV * 0.35 + (this.phase === 'menu' ? 0.08 : 0)) * qualityMult;
     this.composer.render(realDt);

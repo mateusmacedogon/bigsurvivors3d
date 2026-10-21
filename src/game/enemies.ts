@@ -6,6 +6,7 @@ import type { Beam } from './effects';
 import type { Telegraph } from './telegraphs';
 import type { Game } from './game';
 import { recordEnemyKill } from './save';
+import { contactShadowMaterial } from './modelStyle';
 
 export interface Enemy {
   id: number;
@@ -81,16 +82,25 @@ class SpatialHash {
 }
 
 function mergeClean(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  for (const g of geometries) {
+  // Primitives mix indexed boxes/cylinders with non-indexed polyhedra.
+  // Normalize before merging so no enemy silently falls back to a cube.
+  const parts = geometries.map(g => {
+    if (!g.index) return g;
+    const plain = g.toNonIndexed(); g.dispose(); return plain;
+  });
+  for (const [i, g] of parts.entries()) {
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal') {
         g.deleteAttribute(name);
       }
     }
     if (!g.attributes.normal) g.computeVertexNormals();
+    // Baked panel finish: all enemy parts still share one material and one draw.
+    const finish = i === 0 ? 0 : i % 5 === 1 ? 0.45 : i % 5 === 4 ? 1 : 0.15;
+    g.setAttribute('aSurface', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(finish), 1));
   }
-  const merged = mergeGeometries(geometries, false);
-  for (const g of geometries) g.dispose();
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
   if (!merged) {
     console.error('mergeGeometries failed, using fallback');
     return new THREE.BoxGeometry(1, 1, 1);
@@ -480,6 +490,7 @@ export class EnemyManager {
   private flashes: Record<EnemyType, THREE.InstancedBufferAttribute>;
   private mats: THREE.ShaderMaterial[] = [];
   private cores: THREE.InstancedMesh;
+  private shadows: THREE.InstancedMesh;
   private rings: THREE.InstancedMesh;
   private links: THREE.LineSegments;
   private linkPos: THREE.BufferAttribute;
@@ -491,6 +502,10 @@ export class EnemyManager {
   private caps: Record<EnemyType, number>;
 
   constructor(scene: THREE.Scene) {
+    this.shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), contactShadowMaterial(), 500);
+    this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.shadows.count = 0; this.shadows.frustumCulled = false; this.shadows.renderOrder = 2;
+    scene.add(this.shadows);
     const caps = {} as Record<EnemyType, number>;
     const meshes = {} as Record<EnemyType, THREE.InstancedMesh>;
     const tints = {} as Record<EnemyType, THREE.InstancedBufferAttribute>;
@@ -1352,6 +1367,7 @@ export class EnemyManager {
   private render(game: Game | null) {
     const counts = {} as Record<EnemyType, number>;
     for (const t of ALL_TYPES) counts[t] = 0;
+    let shadowCount = 0;
     let coreCount = 0;
     let ringCount = 0;
     let linkCount = 0;
@@ -1388,6 +1404,11 @@ export class EnemyManager {
       d.updateMatrix();
       mesh.setMatrixAt(i, d.matrix);
 
+      if (shadowCount < 500) {
+        d.position.set(e.x, 0.025, e.z); d.rotation.set(0, e.angle, 0);
+        d.scale.set(e.radius * spawnS * 1.6, 1, e.radius * spawnS * 1.6); d.updateMatrix();
+        this.shadows.setMatrixAt(shadowCount++, d.matrix);
+      }
       // tinta
       tmpC.setHex(e.def.color);
       if (e.elite) tmpC.lerp(tmpC2.setHex(0xffd700), 0.55);
@@ -1468,6 +1489,7 @@ export class EnemyManager {
       this.tints[ty].needsUpdate = true;
       this.flashes[ty].needsUpdate = true;
     }
+    this.shadows.count = shadowCount; this.shadows.instanceMatrix.needsUpdate = true;
     this.cores.count = coreCount;
     this.cores.instanceMatrix.needsUpdate = true;
     this.cores.instanceColor!.needsUpdate = true;

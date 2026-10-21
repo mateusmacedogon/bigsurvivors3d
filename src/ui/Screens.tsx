@@ -1208,7 +1208,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   }`}
                 >
                   <div className="font-display font-bold text-xs text-cyan-100 uppercase">{q === 'low' ? 'Baixa' : q === 'medium' ? 'Média' : 'Alta'}</div>
-                  <div className="text-[10px] text-white/50 mt-1">{q === 'low' ? 'Bloom leve · 60 FPS+' : q === 'medium' ? 'Balanceado' : 'Bloom Total & Brilho'}</div>
+                  <div className="text-[10px] text-white/50 mt-1">{q === 'low' ? 'Prioriza fluidez' : q === 'medium' ? 'Balanceado' : 'Maior nitidez e detalhes'}</div>
                 </button>
               ))}
             </div>

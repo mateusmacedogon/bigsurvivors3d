@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangar visual • BIG SURVIVOR</title>
+<style>
+  body { margin: 0; background: #080e18; color: #dbe8f2; font: 14px system-ui; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+  nav { position: fixed; left: 18px; top: 18px; padding: 16px; max-width: 500px; border: 1px solid #344757; background: #0e1824ed; border-radius: 12px; }
+  button, select { background: #203342; color: white; border: 1px solid #57768c; border-radius: 6px; padding: 9px 12px; margin: 8px 4px 0 0; cursor: pointer; }
+  output { display: block; white-space: pre-wrap; margin-top: 10px; max-height: 35vh; overflow: auto; font-size: 12px; }
+</style>
+<canvas></canvas>
+<nav><strong>Hangar visual · modelos e desempenho</strong><br>
+  <select id="hero" aria-label="Nave"><option value="all">Frota completa</option>
+    <option>big</option><option>otton</option><option>thiago</option><option>pietro</option><option>carlinhos</option><option>macedo</option><option>roberto</option><option>kaio</option><option value="boss">Chefe</option><option value="enemies">Invasores</option>
+  </select>
+  <button id="test">Validar modelos</button><button id="image">Salvar imagem</button>
+  <output>Carregando…</output>
+</nav>
+<script type="module">
+  import * as THREE from 'three';
+  import { buildShip } from '/src/game/ships.ts';
+  import { Boss } from '/src/game/boss.ts';
+  import { EnemyManager } from '/src/game/enemies.ts';
+  import { PickupSystem } from '/src/game/pickups.ts';
+  import { ENEMY_DEFS } from '/src/game/config.ts';
+  import { World } from '/src/game/world.ts';
+  import { createStudioEnvironment, disposeModel, batchModel, articulate } from '/src/game/modelStyle.ts';
+  const heroes = ['big', 'otton', 'thiago', 'pietro', 'carlinhos', 'macedo', 'roberto', 'kaio'];
+  const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(1);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x080e18);
+  const world = new World(scene), environment = createStudioEnvironment(renderer);
+  scene.environment = environment.texture; scene.environmentIntensity = 0.8;
+  const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, 0.1, 500);
+  const output = document.querySelector('output');
+  let rigs = [], boss, enemies, time = 2, running = true;
+  const errors = []; renderer.debug.onShaderError = () => errors.push('Erro de shader');
+  addEventListener('error', e => errors.push(e.message));
+  function clear() {
+    rigs.forEach(r => disposeModel(r.group)); rigs = [];
+    if (boss) { boss.dispose(scene); boss = null; }
+    if (enemies) { enemies.clear(); enemies = null; }
+    // Remove the manager's owned batches when leaving its isolated preview.
+    for (const object of scene.children.filter(o => o.userData.previewEnemy)) disposeModel(object);
+  }
+  function show(value) {
+    clear();
+    if (value === 'boss') {
+      boss = new Boss(scene, 0, 0); boss.group.position.y = 5; boss.glowRing.position.y = 0.12;
+      camera.position.set(19, 19, 26); camera.lookAt(0, 4, 0);
+      output.textContent = JSON.stringify(boss.group.userData.modelStats);
+    } else if (value === 'enemies') {
+      const old = new Set(scene.children); enemies = new EnemyManager(scene);
+      scene.children.filter(o => !old.has(o)).forEach(o => o.userData.previewEnemy = true);
+      Object.keys(ENEMY_DEFS).forEach((type, i) => { const e = enemies.spawn(type, (i % 4 - 1.5) * 6, (Math.floor(i / 4) - 1.5) * 6, 1); e.spawnT = 0; e.angle = 0.6; });
+      enemies.render(null); camera.position.set(22, 27, 34); camera.lookAt(0, 0, 0);
+      output.textContent = 'Todos os tipos em lotes instanciados.';
+    } else {
+      const list = value === 'all' ? heroes : [value];
+      list.forEach((id, i) => {
+        const rig = buildShip(id); rigs.push(rig); scene.add(rig.group);
+        rig.group.position.set(list.length === 1 ? 0 : (i % 4 - 1.5) * 6.2, 1.5, list.length === 1 ? 0 : (Math.floor(i / 4) - 0.5) * 7);
+        rig.group.rotation.y = 0.2;
+      });
+      camera.position.set(value === 'all' ? 18 : 6.4, value === 'all' ? 24 : 7.5, value === 'all' ? 27 : 8.4);
+      camera.lookAt(0, 1, 0);
+      output.textContent = rigs.map((r, i) => `${list[i]}: ${r.group.userData.modelStats.before} → ${r.group.userData.modelStats.after} peças desenhadas`).join('\n');
+    }
+    render();
+  }
+  function render() {
+    rigs.forEach(r => r.animate(1 / 60, { time, speed: 0.4, firing: 0.2, ultActive: false }));
+    world.update(0, new THREE.Vector3(0, 1.5, 0), 1); renderer.render(scene, camera);
+  }
+  document.querySelector('#hero').onchange = e => show(e.target.value);
+  document.querySelector('#image').onclick = () => {
+    render(); const a = document.createElement('a'); a.href = renderer.domElement.toDataURL('image/png'); a.download = 'bigsurvivor-hangar.png'; a.click();
+  };
+  document.querySelector('#test').onclick = () => {
+    running = false; clear(); const checks = [], metrics = [];
+    const assert = (condition, label) => { if (!condition) throw new Error(label); checks.push(`✓ ${label}`); };
+    try {
+      // A retained transparent child and a moving joint must keep their world transforms.
+      const root = new THREE.Group(), mat = new THREE.MeshBasicMaterial();
+      const fixed = new THREE.Mesh(new THREE.BoxGeometry(), mat); fixed.position.set(2, 0, 1); root.add(fixed);
+      const second = new THREE.Mesh(new THREE.BoxGeometry(), mat); second.position.z = 3; root.add(second);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ transparent: true }));
+      glass.position.y = 2; fixed.add(glass);
+      const joint = new THREE.Group(); joint.position.x = -2; articulate(joint); root.add(joint);
+      joint.add(new THREE.Mesh(new THREE.BoxGeometry(), mat)); root.updateMatrixWorld(true);
+      const before = glass.getWorldPosition(new THREE.Vector3()); batchModel(root); root.updateMatrixWorld(true);
+      assert(before.distanceTo(glass.getWorldPosition(new THREE.Vector3())) < 0.00001 && joint.parent === root, 'Agrupamento preserva vidro e articulações'); disposeModel(root);
+      for (const id of heroes) {
+        const rig = buildShip(id); scene.add(rig.group); const stats = rig.group.userData.modelStats;
+        const joints = []; let triangles = 0;
+        rig.group.traverse(o => {
+          if (o.userData.articulated) joints.push(o);
+          if (o.geometry) {
+            assert(Array.from(o.geometry.attributes.position.array).every(Number.isFinite), `${id}: geometria válida`);
+            if (o.isMesh) triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+          }
+        });
+        rig.animate(0.1, { time: 1, speed: 1, firing: 1, ultActive: true });
+        const transforms = joints.map(o => [...o.position.toArray(), ...o.rotation.toArray(), ...o.scale.toArray()].join(','));
+        rig.animate(0.1, { time: 2, speed: 0, firing: 0, ultActive: false });
+        assert(joints.some((o, i) => [...o.position.toArray(), ...o.rotation.toArray(), ...o.scale.toArray()].join(',') !== transforms[i]), `${id}: articulações continuam animadas`);
+        assert(stats.after < stats.before && triangles < 18000, `${id}: orçamento de desenho e polígonos`);
+        renderer.render(scene, camera); metrics.push({ id, ...stats, triangles }); disposeModel(rig.group);
+      }
+      for (const q of ['low', 'medium', 'high']) { world.setQuality(q); assert(world.stars.geometry.drawRange.count === ({ low: 550, medium: 1100, high: 1800 })[q], `${q}: cenário respeita a qualidade`); }
+      world.setQuality('high'); renderer.render(scene, camera);
+      const memoryBefore = renderer.info.memory.geometries;
+      for (let cycle = 0; cycle < 3; cycle++) for (const id of heroes) { const rig = buildShip(id); scene.add(rig.group); renderer.render(scene, camera); disposeModel(rig.group); }
+      renderer.render(scene, camera); assert(renderer.info.memory.geometries === memoryBefore, '24 trocas de nave sem acumular geometrias na GPU');
+      show('boss'); boss.y = 5; boss.state = 'dead'; boss.phase = 2;
+      boss.update(0.1, { player: { x: 10, z: 10, alive: false } }); render();
+      assert(boss.plates.every(p => p.position.z > 3.9 && !!p.parent) && boss.core.parent === boss.body, 'Chefe mantém abertura de placas e núcleo animado');
+      assert(boss.group.userData.modelStats.after < boss.group.userData.modelStats.before, 'Chefe agrupado sem remover pivôs');
+      show('enemies'); render();
+      for (const [type, mesh] of Object.entries(enemies.meshes)) {
+        assert(mesh.geometry.getAttribute('position').count > 36 && !!mesh.geometry.getAttribute('aSurface'), type + ': modelo completo, sem cubo de fallback');
+      }
+      enemies.clear();
+      for (let i = 0; i < 220; i++) { const e = enemies.spawn('normal', (i % 20 - 10) * 2, (Math.floor(i / 20) - 5) * 2, 1); e.spawnT = 0; }
+      enemies.render(null); render();
+      assert(enemies.shadows.count === 220 && enemies.meshes.normal.count === 220 && renderer.info.render.calls < 30, '220 invasores com sombras em lotes e menos de 30 desenhos de cena');
+      enemies.clear(); assert(enemies.shadows.count === 0, 'Sombras desaparecem ao reiniciar');
+      const oldChildren = new Set(scene.children); const pickups = new PickupSystem(scene);
+      for (const [kind, mesh] of Object.entries(pickups.meshes)) {
+        assert(mesh.geometry.getAttribute('position').count > 36, kind + ': coletável detalhado, sem fallback');
+      }
+      pickups.clear(); scene.children.filter(o => !oldChildren.has(o)).forEach(disposeModel);
+      assert(errors.length === 0, 'Shaders de naves, arena, chefe e invasores compilam');
+      clear(); show('all'); window.modelTestResults = { checks, metrics, errors, memoryBefore, memoryAfter: renderer.info.memory.geometries }; output.textContent = `${checks.length} verificações aprovadas\n` + metrics.map(m => `${m.id}: ${m.before} → ${m.after} desenhos / ${m.triangles} triângulos`).join('\n');
+    } catch (e) { output.textContent = `FALHA: ${e.message}`; window.modelTestResults = { checks, metrics, errors, failure: e.message }; }
+  };
+  show('all');
+  const loop = () => { if (running) { time += 1 / 60; render(); } requestAnimationFrame(loop); }; loop();
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); render(); });
+</script>
+</html>

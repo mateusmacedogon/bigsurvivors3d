@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS, BOSS_WAVE, clamp, enemyDmgMul, rand, type EnemyType } from './config';
 import { CORE_FRAG, CORE_VERT } from './shaders';
+import { armorBox, articulate, batchModel, disposeModel } from './modelStyle';
 import type { Beam } from './effects';
 import type { Game } from './game';
 
@@ -88,10 +89,10 @@ export class Boss {
     this.cage = new THREE.Mesh(new THREE.IcosahedronGeometry(3.35, 1), this.cageMat);
     this.body.add(this.cage);
 
-    const hull = new THREE.MeshStandardMaterial({ color: 0x160c22, metalness: 0.92, roughness: 0.24 });
-    const hullArmor = new THREE.MeshStandardMaterial({ color: 0x2c143e, metalness: 0.88, roughness: 0.28 });
-    const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff22a8).multiplyScalar(3.0) });
-    const goldLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc040).multiplyScalar(3.5) });
+    const hull = new THREE.MeshStandardMaterial({ color: 0x3a334a, metalness: 0.7, roughness: 0.34 });
+    const hullArmor = new THREE.MeshStandardMaterial({ color: 0x74657d, metalness: 0.64, roughness: 0.4 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff22a8).multiplyScalar(1.45) });
+    const goldLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc040).multiplyScalar(1.55) });
 
     // Núcleo interno de singularidade cósmica
     const innerSingularity = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), goldLed);
@@ -160,12 +161,12 @@ export class Boss {
       pivot.rotation.y = (i / 6) * Math.PI * 2;
 
       // Placa central de blindagem pesada
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 0.65), hull);
+      const plate = new THREE.Mesh(armorBox(3.2, 2.0, 0.65), hull);
       plate.position.z = 3.9;
 
       // Asas anguladas laterais da placa
       for (const side of [-1, 1]) {
-        const wingPlate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.7, 0.45), hullArmor);
+        const wingPlate = new THREE.Mesh(armorBox(0.85, 1.7, 0.45), hullArmor);
         wingPlate.position.set(side * 1.85, 0, -0.15);
         wingPlate.rotation.y = side * 0.35; // Ângulo agressivo chanfrado
         plate.add(wingPlate);
@@ -216,7 +217,7 @@ export class Boss {
     }
 
     // Arranjo Ocular Predatório Agressivo (6 Olhos Cúbicos/Esféricos Crystalline)
-    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1525).multiplyScalar(4.5) });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1525).multiplyScalar(1.7) });
     const eyePos = [
       [-1.3, 0.7, 2.45, 0.3], [1.3, 0.7, 2.45, 0.3],
       [-0.65, 0.05, 2.7, 0.38], [0.65, 0.05, 2.7, 0.38],
@@ -239,11 +240,11 @@ export class Boss {
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0x1a0a28,
       emissive: 0xff25b0,
-      emissiveIntensity: 1.6,
-      metalness: 0.92,
-      roughness: 0.25,
+      emissiveIntensity: 0.22,
+      metalness: 0.7,
+      roughness: 0.38,
     });
-    const nodeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc040).multiplyScalar(3.5) });
+    const nodeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc040).multiplyScalar(1.55) });
     const ringDefs = [
       { r: 5.6, tube: 0.32, tx: 0.5, tz: 0.1, nodes: 8, nodeScale: 0.55 },
       { r: 7.4, tube: 0.26, tx: -0.7, tz: 0.6, nodes: 12, nodeScale: 0.48 },
@@ -282,6 +283,8 @@ export class Boss {
     this.glowRing = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff30c0).multiplyScalar(1.5), transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     scene.add(this.glowRing);
 
+    articulate(this.body, this.core, this.cage, ...this.ringPivots, ...this.platePivots, ...this.plates);
+    batchModel(this.group);
     this.group.position.set(x, this.y, z);
     scene.add(this.group);
   }
@@ -289,6 +292,8 @@ export class Boss {
   dispose(scene: THREE.Scene) {
     scene.remove(this.group);
     scene.remove(this.glowRing);
+    disposeModel(this.group);
+    disposeModel(this.glowRing);
     for (const b of this.beams) b.release();
     this.beams.length = 0;
   }

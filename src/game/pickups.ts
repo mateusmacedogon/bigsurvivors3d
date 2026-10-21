@@ -44,14 +44,18 @@ interface Pickup {
 const tmpColor = new THREE.Color();
 
 function mergeParts(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  for (const g of geos) {
+  const parts = geos.map(g => {
+    if (!g.index) return g;
+    const plain = g.toNonIndexed(); g.dispose(); return plain;
+  });
+  for (const g of parts) {
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
     }
     if (!g.attributes.normal) g.computeVertexNormals();
   }
-  const merged = mergeGeometries(geos, false);
-  for (const g of geos) g.dispose();
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
   if (!merged) return new THREE.BoxGeometry(0.3, 0.3, 0.3);
   merged.computeVertexNormals();
   return merged;

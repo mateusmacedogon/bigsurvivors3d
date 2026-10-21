@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { HeroId } from './config';
+import { articulate, batchModel } from './modelStyle';
 
 export interface ShipAnimState {
   firing: number;
@@ -21,19 +22,37 @@ export interface ShipRig {
 // Helpers para materiais e montagem de geometrias
 // ---------------------------------------------------------------------------
 const hull = (color = 0x141824, metalness = 0.88, roughness = 0.28) =>
-  new THREE.MeshStandardMaterial({ color, metalness, roughness });
+  new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x40546e), 0.1),
+    metalness: Math.min(metalness, 0.78), roughness: Math.max(roughness, 0.28), envMapIntensity: 1.05 });
 
-const led = (color: number, mult = 2.8) =>
-  new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(mult) });
+let edgeMaterials: Map<number, THREE.LineBasicMaterial> | null = null;
+let ledMaterials: Map<number, THREE.MeshBasicMaterial> | null = null;
+const led = (color: number, mult = 2.8) => {
+  const existing = ledMaterials?.get(color);
+  if (existing) return existing;
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(Math.min(1.65, mult * 0.48)) });
+  mat.userData.baseTint = new THREE.Color(color);
+  ledMaterials?.set(color, mat);
+  return mat;
+};
+
+const uniqueLeds = new WeakMap<THREE.MeshBasicMaterial[], THREE.MeshBasicMaterial[]>();
+function pulseLeds(materials: THREE.MeshBasicMaterial[], power: number) {
+  let unique = uniqueLeds.get(materials);
+  if (!unique) { unique = [...new Set(materials)]; uniqueLeds.set(materials, unique); }
+  for (const mat of unique) mat.color.copy(mat.userData.baseTint).multiplyScalar(0.85 + Math.min(power, 6) * 0.3);
+}
 
 const glass = (color: number, opacity = 0.85) =>
   new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 2.0,
+    emissiveIntensity: 0.45,
     metalness: 0.15,
-    roughness: 0.08,
+    roughness: 0.12,
+    envMapIntensity: 0.95,
     transparent: true,
+    depthWrite: false,
     opacity,
   });
 
@@ -87,25 +106,25 @@ function torus(
 
 function edges(mesh: THREE.Mesh, color: number, mult = 2.2) {
   const eg = new THREE.EdgesGeometry(mesh.geometry, 24);
-  const lines = new THREE.LineSegments(
-    eg,
-    new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(mult) }),
-  );
+  let material = edgeMaterials?.get(color);
+  if (!material) {
+    material = new THREE.LineBasicMaterial({ color: new THREE.Color(color).multiplyScalar(Math.min(mult, 1.8) * 0.75) });
+    edgeMaterials?.set(color, material);
+  }
+  const lines = new THREE.LineSegments(eg, material);
   mesh.add(lines);
   return lines.material as THREE.LineBasicMaterial;
 }
 
 export function buildShip(hero: HeroId): ShipRig {
-  switch (hero) {
-    case 'big': return buildBig();
-    case 'otton': return buildOtton();
-    case 'thiago': return buildThiago();
-    case 'pietro': return buildPietro();
-    case 'carlinhos': return buildCarlinhos();
-    case 'macedo': return buildMacedo();
-    case 'roberto': return buildRoberto();
-    case 'kaio': return buildKaio();
-  }
+  const builders = { big: buildBig, otton: buildOtton, thiago: buildThiago, pietro: buildPietro,
+    carlinhos: buildCarlinhos, macedo: buildMacedo, roberto: buildRoberto, kaio: buildKaio };
+  ledMaterials = new Map(); edgeMaterials = new Map();
+  const rig = builders[hero]();
+  ledMaterials = null; edgeMaterials = null;
+  batchModel(rig.group);
+  rig.group.name = `Nave ${hero}`;
+  return rig;
 }
 
 // ---------------------------------------------------------------------------
@@ -261,6 +280,7 @@ function buildBig(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(...afterburners);
   return {
     group: g,
     engines: [new THREE.Vector3(-0.55, -0.05, -2.55), new THREE.Vector3(0.55, -0.05, -2.55)],
@@ -268,7 +288,7 @@ function buildBig(): ShipRig {
     leds, ledBase,
     animate: (_dt, s) => {
       const pulse = 2.4 + Math.sin(s.time * 6) * 0.7 + s.firing * 2.0;
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pulse);
+      pulseLeds(leds, pulse);
       const abScale = 1 + s.speed * 0.8 + s.firing * 1.2 + Math.sin(s.time * 25) * 0.15;
       for (const ab of afterburners) {
         ab.scale.set(1, abScale, 1);
@@ -411,6 +431,7 @@ function buildOtton(): ShipRig {
   let swing = 0;
   let swingSide = 1;
   let lastFiring = 0;
+  articulate(...arms);
 
   return {
     group: g,
@@ -435,7 +456,7 @@ function buildOtton(): ShipRig {
       arms[1].rotation.x = -k * 0.35;
 
       const pulse = 2.4 + Math.sin(s.time * 8) * 0.7 + swing * 2.5;
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pulse);
+      pulseLeds(leds, pulse);
       for (const b of blades) {
         (b.material as THREE.MeshBasicMaterial).opacity = 0.75 + Math.sin(s.time * 18) * 0.2 + swing * 0.3;
       }
@@ -563,6 +584,7 @@ function buildThiago(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(...liquidCores);
   return {
     group: g,
     engines: [new THREE.Vector3(-0.42, -0.05, -2.3), new THREE.Vector3(0.42, -0.05, -2.3)],
@@ -570,9 +592,9 @@ function buildThiago(): ShipRig {
     leds, ledBase,
     animate: (_dt, s) => {
       const pulse = 2.2 + Math.sin(s.time * 5) * 0.6 + s.firing * 1.5;
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pulse);
+      pulseLeds(leds, pulse);
       for (const t of tankMats) {
-        t.emissiveIntensity = 0.9 + Math.sin(s.time * 4) * 0.4 + s.firing * 0.8;
+        t.emissiveIntensity = 0.35 + Math.sin(s.time * 4) * 0.12 + s.firing * 0.3;
       }
       for (const l of liquidCores) {
         l.scale.set(1 + Math.sin(s.time * 7) * 0.08, 1, 1 + Math.cos(s.time * 7) * 0.08);
@@ -690,6 +712,7 @@ function buildPietro(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(monolithGroup, topCrown, btmAnchor, orbAura, ...rings, ...shards);
   return {
     group: g,
     engines: [new THREE.Vector3(0, -1.45, -0.2)],
@@ -712,7 +735,7 @@ function buildPietro(): ShipRig {
       }
 
       const pulse = 2.4 + Math.sin(s.time * 4) * 0.7 + s.firing * 1.8 + (s.ultActive ? 2.0 : 0);
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pulse);
+      pulseLeds(leds, pulse);
       orbAura.scale.setScalar(1 + Math.sin(s.time * 6) * 0.18 + (s.ultActive ? 0.35 : 0));
     },
   };
@@ -806,6 +829,7 @@ function buildCarlinhos(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(haloGroup, heartCore, ...haloOrbs, ...afterburners);
 
   return {
     group: g,
@@ -831,7 +855,7 @@ function buildCarlinhos(): ShipRig {
       heartCore.rotation.z += dt * 1.5;
 
       const pwr = 2.4 + Math.sin(s.time * 5) * 0.8 + s.firing * 2.2 + (s.ultActive ? 2.5 : 0);
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pwr);
+      pulseLeds(leds, pwr);
 
       const fScale = 0.8 + (s.speed / 14) * 0.7 + Math.random() * 0.2;
       for (const b of afterburners) {
@@ -946,6 +970,7 @@ function buildMacedo(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(dishGroup, ...afterburners);
 
   return {
     group: g,
@@ -959,7 +984,7 @@ function buildMacedo(): ShipRig {
       dishGroup.rotation.z = Math.cos(s.time * 2.8) * 0.18;
 
       const pwr = 2.5 + Math.sin(s.time * 6) * 0.9 + s.firing * 2.4 + (s.ultActive ? 3.0 : 0);
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pwr);
+      pulseLeds(leds, pwr);
 
       const fScale = 0.85 + (s.speed / 14.2) * 0.75 + Math.random() * 0.2;
       for (const b of afterburners) {
@@ -1205,6 +1230,7 @@ function buildRoberto(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(ring1, ring2, ...afterburners);
 
   return {
     group: g,
@@ -1220,7 +1246,7 @@ function buildRoberto(): ShipRig {
       ring2.rotation.z = s.time * 2.5;
 
       const pwr = 2.8 + Math.sin(s.time * 12) * 0.8 + s.firing * 3.0 + (s.ultActive ? 4.5 : 0);
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pwr);
+      pulseLeds(leds, pwr);
 
       const fScale = 0.85 + (s.speed / 14) * 0.75 + (s.firing > 0 ? 0.35 : 0) + Math.random() * 0.2;
       for (const b of afterburners) {
@@ -1332,6 +1358,7 @@ function buildKaio(): ShipRig {
   }
 
   const ledBase = new THREE.Color(color);
+  articulate(...afterburners);
 
   return {
     group: g,
@@ -1341,7 +1368,7 @@ function buildKaio(): ShipRig {
     ledBase,
     animate: (_dt, s) => {
       const pwr = 2.6 + Math.sin(s.time * 8) * 0.8 + s.firing * 3.5 + (s.ultActive ? 4.0 : 0);
-      for (const m of leds) m.color.copy(ledBase).multiplyScalar(pwr);
+      pulseLeds(leds, pwr);
 
       const fScale = 0.9 + (s.speed / 13.8) * 0.8 + (s.firing > 0 ? 0.4 : 0) + Math.random() * 0.25;
       for (const b of afterburners) {
@@ -1405,4 +1432,3 @@ export function buildBrenoMesh(): THREE.Group {
 
   return g;
 }
-

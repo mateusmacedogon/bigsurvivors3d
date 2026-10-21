@@ -32,21 +32,21 @@ canvas.game-canvas {
 .font-body { font-family: 'Rajdhani', 'Segoe UI', sans-serif; }
 
 .glass {
-  background: linear-gradient(160deg, rgba(14, 18, 44, 0.62), rgba(6, 8, 24, 0.5));
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background: linear-gradient(160deg, rgba(21, 31, 45, 0.8), rgba(9, 15, 25, 0.72));
+  backdrop-filter: blur(10px) saturate(115%);
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
   border: 1px solid rgba(160, 200, 255, 0.14);
   box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.05) inset, 0 20px 60px rgba(0, 0, 0, 0.45), 0 0 40px rgba(0, 229, 255, 0.05);
 }
 .glass-strong {
-  background: linear-gradient(160deg, rgba(10, 12, 34, 0.86), rgba(4, 6, 20, 0.82));
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  background: linear-gradient(160deg, rgba(17, 26, 40, 0.94), rgba(7, 12, 21, 0.9));
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
   border: 1px solid rgba(160, 200, 255, 0.16);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(0, 229, 255, 0.06);
 }
 
-.neon { text-shadow: 0 0 8px currentColor, 0 0 22px currentColor; }
+.neon { text-shadow: 0 0 8px color-mix(in srgb, currentColor 45%, transparent); }
 .neon-soft { text-shadow: 0 0 10px rgba(0, 229, 255, 0.5); }
 
 .bar {
@@ -91,7 +91,7 @@ canvas.game-canvas {
   background: linear-gradient(90deg, rgba(0, 229, 255, 0.16), rgba(0, 229, 255, 0.04));
   color: #dffbff;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, color 0.18s ease;
   position: relative;
   overflow: hidden;
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
@@ -152,8 +152,8 @@ canvas.game-canvas {
 .blink { animation: blink 0.5s steps(2) infinite; }
 
 @keyframes title-glow {
-  0%, 100% { text-shadow: 0 0 20px rgba(0, 229, 255, 0.7), 0 0 60px rgba(0, 229, 255, 0.3), 0 4px 0 rgba(0, 0, 0, 0.6); }
-  50% { text-shadow: 0 0 30px rgba(255, 48, 192, 0.8), 0 0 80px rgba(255, 48, 192, 0.35), 0 4px 0 rgba(0, 0, 0, 0.6); }
+  0%, 100% { text-shadow: 0 0 14px rgba(0, 229, 255, 0.4), 0 0 40px rgba(0, 229, 255, 0.16), 0 4px 0 rgba(0, 0, 0, 0.6); }
+  50% { text-shadow: 0 0 18px rgba(255, 48, 192, 0.45), 0 0 46px rgba(255, 48, 192, 0.18), 0 4px 0 rgba(0, 0, 0, 0.6); }
 }
 .title-glow { animation: title-glow 4s ease-in-out infinite; }
 

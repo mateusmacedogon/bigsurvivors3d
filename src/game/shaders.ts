@@ -17,55 +17,50 @@ uniform vec3 uColor2;
 uniform vec4 uRipples[10];
 uniform float uArena;
 uniform float uPulse;
+uniform float uAmbient;
 varying vec3 vWorld;
-
-float gridLine(vec2 p, float w) {
-  vec2 fw = max(fwidth(p), vec2(0.0001));
-  vec2 g = abs(fract(p - 0.5) - 0.5) / fw;
-  float l = min(g.x, g.y);
-  return 1.0 - smoothstep(0.0, w, l);
+float gridLine(vec2 p, float width) {
+  vec2 g = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec2(0.0001));
+  return 1.0 - smoothstep(0.0, width, min(g.x, g.y));
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
 void main() {
   vec2 p = vWorld.xz;
+  float radial = length(p);
+  if (radial > uArena + 0.25) discard;
   float d = length(p - uPlayer.xz);
-  float small = gridLine(p * 0.5, 1.1);
-  float big = gridLine(p * 0.1, 1.4);
-  float fade = exp(-d * 0.028);
-  float playerGlow = exp(-d * d * 0.02) * 0.45;
-  float ripple = 0.0;
+  vec2 tile = floor(p / 6.0);
+  float tileId = fract(sin(dot(tile, vec2(12.9898, 78.233))) * 43758.5453);
+  vec2 local = fract(p / 6.0) - 0.5;
+  float seam = gridLine(p / 6.0, 1.25);
+  float largeSeam = gridLine(p / 24.0, 1.7);
+  float surface = 0.93 + tileId * 0.14;
+  vec3 col = vec3(0.027, 0.044, 0.067) * surface;
+  col *= 1.0 - seam * 0.5;
+  // Recessed perimeter strips and engraved bolts, all in this one draw.
+  float trim = gridLine((p + 0.12) / 6.0, 0.55) * (1.0 - seam);
+  col += vec3(0.016, 0.027, 0.04) * trim;
+  float bolt = 1.0 - smoothstep(0.018, 0.025, length(abs(local) - vec2(0.444)));
+  col += vec3(0.045, 0.057, 0.066) * bolt;
+  float nav = largeSeam * (0.35 + 0.65 * step(0.85, fract((p.x + p.y) / 6.0)));
+  col += mix(vec3(0.11, 0.29, 0.34), uColor, 0.22) * nav * 0.28;
+  float lane = (1.0 - smoothstep(0.04, 0.1, abs(abs(p.x) - 5.8))) * step(abs(p.y), 26.0);
+  float dashes = step(0.35, fract(p.y / 3.0));
+  col += vec3(0.25, 0.3, 0.31) * lane * dashes * 0.32;
+  float landing = exp(-abs(radial - 9.0) * 5.0) * (0.4 + 0.6 * step(0.3, fract(atan(p.y, p.x) * 10.0)));
+  col += vec3(0.16, 0.26, 0.3) * landing * 0.35;
+  float playerGlow = exp(-d * d * 0.025);
+  col += mix(uColor, vec3(0.25, 0.38, 0.48), 0.7) * playerGlow * 0.055 * uPulse;
+  col *= uAmbient;
   for (int i = 0; i < 10; i++) {
     vec4 r = uRipples[i];
-    if (r.w <= 0.0) continue;
     float age = uTime - r.z;
-    float rad = age * 26.0;
-    float dd = abs(length(p - r.xy) - rad);
-    ripple += r.w * exp(-dd * dd * 0.35) * exp(-age * 1.8);
+    if (r.w <= 0.0 || age > 3.0) continue;
+    float delta = abs(length(p - r.xy) - age * 26.0);
+    col += mix(uColor, vec3(0.6, 0.8, 1.0), 0.5) * r.w * exp(-delta * delta * 0.65) * exp(-age * 2.0) * 0.7;
   }
-  // tiles: faint glassy fill with hex-ish sparkle
-  vec2 tile = floor(p * 0.5);
-  float sparkle = hash(tile) ;
-  float tilePulse = 0.5 + 0.5 * sin(uTime * 1.5 + sparkle * 6.283 + d * 0.15);
-  float fill = 0.045 + 0.05 * tilePulse * fade;
-
-  vec3 col = uColor * (small * 0.22 + big * 0.65) * (0.25 + fade * 0.65 + playerGlow * 0.55);
-  col += uColor2 * fill * 1.1;
-  col += mix(uColor, vec3(1.0), 0.35) * ripple * 1.6 * (small * 0.5 + big * 0.75 + 0.25);
-  col += uColor * playerGlow * 0.18 * uPulse;
-
-  float rim = 1.0 - smoothstep(uArena - 1.5, uArena, length(p));
-  float alpha = (small * 0.45 + big * 0.7) * (0.28 + fade * 0.9) + fill + ripple * 0.6;
-  alpha *= rim;
-  col *= rim;
-
-  // borda da arena
-  float edge = exp(-abs(length(p) - uArena) * 0.9);
-  float edgeDash = 0.6 + 0.4 * sin(atan(p.y, p.x) * 60.0 - uTime * 3.0);
-  col += vec3(1.0, 0.25, 0.55) * edge * 2.0 * edgeDash;
-  alpha += edge * 0.9;
-
-  gl_FragColor = vec4(max(vec3(0.0), col), clamp(alpha, 0.0, 1.0));
+  float edge = exp(-abs(radial - uArena + 0.6) * 2.0);
+  col += vec3(0.5, 0.22, 0.1) * edge * (0.45 + 0.3 * step(0.4, fract(atan(p.y, p.x) * 40.0)));
+  gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
 }
 `;
 
@@ -143,6 +138,8 @@ void main() {
 export const NEON_VERT = /* glsl */ `
 attribute vec3 aTint;
 attribute float aFlash;
+attribute float aSurface;
+varying float vSurface;
 varying vec3 vNormal;
 varying vec3 vViewDir;
 varying vec3 vTint;
@@ -155,6 +152,7 @@ void main() {
   vViewDir = normalize(cameraPosition - wp.xyz);
   vTint = aTint;
   vFlash = aFlash;
+  vSurface = aSurface;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -162,6 +160,7 @@ void main() {
 export const NEON_FRAG = /* glsl */ `
 uniform float uTime;
 uniform vec3 uBase;
+varying float vSurface;
 varying vec3 vNormal;
 varying vec3 vViewDir;
 varying vec3 vTint;
@@ -173,11 +172,13 @@ void main() {
   float fres = pow(1.0 - max(dot(n, v), 0.0), 2.2);
   float diff = max(dot(n, normalize(vec3(0.4, 1.0, 0.3))), 0.0);
   float spec = pow(max(dot(reflect(-normalize(vec3(0.4, 1.0, 0.3)), n), v), 0.0), 24.0);
-  vec3 col = uBase * (0.3 + diff * 0.7) + vTint * 0.12;
-  col += vTint * fres * 2.4;
-  col += vec3(1.0) * spec * 0.4;
-  float pulse = 0.85 + 0.15 * sin(uTime * 6.0 + vWorldPos.x * 0.6 + vWorldPos.z * 0.6);
-  col *= pulse;
+  float energy = smoothstep(0.85, 1.0, vSurface);
+  vec3 alloy = mix(uBase * 1.5 + vec3(0.075, 0.1, 0.13), vec3(0.26, 0.32, 0.37), smoothstep(0.2, 0.5, vSurface));
+  vec3 col = alloy * (0.45 + diff * 0.9) + vTint * 0.035;
+  col += vec3(0.32, 0.46, 0.65) * max(dot(n, normalize(vec3(-1.0, 0.25, -0.6))), 0.0) * 0.18;
+  col += vTint * fres * 0.42 + vec3(0.8, 0.9, 1.0) * spec * 0.48;
+  float pulse = 0.95 + 0.05 * sin(uTime * 6.0 + vWorldPos.x * 0.6 + vWorldPos.z * 0.6);
+  col = mix(col, vTint * pulse * 1.15 + col * 0.2, energy);
   col = mix(col, vec3(1.8, 1.8, 1.8), clamp(vFlash, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }

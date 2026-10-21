@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS, clamp, damp } from './config';
+import type { GraphicQuality } from './settings';
+import { armorBox, contactShadowMaterial } from './modelStyle';
 import { FLOOR_FRAG, FLOOR_VERT, NEBULA_FRAG, NEBULA_VERT, SHIELD_FRAG, SHIELD_VERT, STARS_FRAG, STARS_VERT } from './shaders';
 
 // ---------------------------------------------------------------------------
@@ -13,8 +15,11 @@ export class World {
   stars: THREE.Points;
   private rippleIdx = 0;
   private time = 0;
+  private scenery = new THREE.Group();
+  private planet: THREE.Mesh;
+  private contactShadow: THREE.Mesh;
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene) {
     // Chão
     const ripples: THREE.Vector4[] = [];
     for (let i = 0; i < 10; i++) ripples.push(new THREE.Vector4(0, 0, 0, 0));
@@ -29,9 +34,10 @@ export class World {
         uRipples: { value: ripples },
         uArena: { value: ARENA_RADIUS },
         uPulse: { value: 1 },
+        uAmbient: { value: 1 },
       },
-      transparent: true,
-      depthWrite: false,
+      transparent: false,
+      depthWrite: true,
     });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_RADIUS * 2 + 40, ARENA_RADIUS * 2 + 40), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -39,6 +45,12 @@ export class World {
     floor.matrixAutoUpdate = false;
     floor.updateMatrix();
     scene.add(floor);
+
+    this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 5.8), contactShadowMaterial());
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = 0.025;
+    this.contactShadow.renderOrder = 2;
+    scene.add(this.contactShadow);
 
     // Nebulosa
     this.nebulaMat = new THREE.ShaderMaterial({
@@ -89,7 +101,7 @@ export class World {
       fragmentShader: SHIELD_FRAG,
       uniforms: {
         uColor: { value: new THREE.Color(0xff2d75) },
-        uOpacity: { value: 0.22 },
+        uOpacity: { value: 0.09 },
         uTime: { value: 0 },
         uImpact: { value: new THREE.Vector3(0, 1, 0) },
         uImpactAge: { value: 10 },
@@ -107,14 +119,57 @@ export class World {
     scene.add(wall);
 
     // Luzes
-    this.hemi = new THREE.HemisphereLight(0x5070ff, 0x200a30, 0.85);
+    this.hemi = new THREE.HemisphereLight(0xc1d9ed, 0x20222e, 1.15);
     scene.add(this.hemi);
-    this.dir = new THREE.DirectionalLight(0xffffff, 1.10);
+    this.dir = new THREE.DirectionalLight(0xffefdb, 2.35);
     this.dir.position.set(20, 50, 10);
     scene.add(this.dir);
-    this.fill = new THREE.DirectionalLight(0xff40a0, 0.32);
+    this.fill = new THREE.DirectionalLight(0x689cce, 1.1);
     this.fill.position.set(-30, 20, -20);
     scene.add(this.fill);
+    scene.add(this.scenery);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(ARENA_RADIUS + 0.6, 0.65, 6, 128),
+      new THREE.MeshStandardMaterial({ color: 0x354552, metalness: 0.7, roughness: 0.4, envMapIntensity: 0.6 }));
+    rim.rotation.x = Math.PI / 2; rim.position.y = -0.5;
+    this.scenery.add(rim);
+    const pylons = new THREE.InstancedMesh(armorBox(1.5, 2.4, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x50616c, metalness: 0.6, roughness: 0.45 }), 32);
+    const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.12, 1.4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffae64).multiplyScalar(1.25) }), 32);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 32; i++) {
+      const angle = i / 32 * Math.PI * 2;
+      const r = ARENA_RADIUS + 0.5;
+      dummy.position.set(Math.sin(angle) * r, 0.35, Math.cos(angle) * r);
+      dummy.rotation.y = angle; dummy.updateMatrix(); pylons.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = 1.58; dummy.updateMatrix(); lamps.setMatrixAt(i, dummy.matrix);
+    }
+    pylons.computeBoundingSphere(); lamps.computeBoundingSphere();
+    this.scenery.add(pylons, lamps);
+    // Distant planet: a single low-poly sphere with atmospheric rim in the shader.
+    this.planet = new THREE.Mesh(new THREE.SphereGeometry(48, 36, 24), new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying vec3 vNormal; varying vec3 vView; varying vec3 vPoint;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormal = normalize(mat3(modelMatrix) * normal); vView = cameraPosition - wp.xyz; vPoint = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vNormal; varying vec3 vView; varying vec3 vPoint;
+        void main() {
+          vec3 n = normalize(vNormal);
+          float light = smoothstep(-0.1, 0.6, dot(n, normalize(vec3(-0.8, 0.7, 0.3))));
+          float bands = sin(vPoint.y * 25.0 + sin(vPoint.x * 8.0) * 2.0) * 0.5 + 0.5;
+          vec3 ocean = mix(vec3(0.012, 0.04, 0.075), vec3(0.08, 0.17, 0.23), bands * 0.5);
+          float rim = pow(1.0 - max(0.0, dot(n, normalize(vView))), 5.0);
+          gl_FragColor = vec4(ocean * (0.15 + light * 0.85) + vec3(0.12, 0.32, 0.5) * rim * light, 1.0);
+        }
+      `,
+    }));
+    this.planet.position.set(-135, -46, -110); this.planet.rotation.z = 0.35;
+    scene.add(this.planet);
   }
 
   hemi: THREE.HemisphereLight;
@@ -122,9 +177,17 @@ export class World {
   fill: THREE.DirectionalLight;
 
   setPenumbraMode(enabled: boolean) {
-    this.hemi.intensity = enabled ? 0.08 : 0.85;
-    this.dir.intensity = enabled ? 0.08 : 1.10;
-    this.fill.intensity = enabled ? 0.04 : 0.32;
+    this.scene.environmentIntensity = enabled ? 0.06 : 0.8;
+    this.hemi.intensity = enabled ? 0.08 : 1.15;
+    this.dir.intensity = enabled ? 0.08 : 2.35;
+    this.fill.intensity = enabled ? 0.04 : 1.1;
+    this.floorMat.uniforms.uAmbient.value = enabled ? 0.15 : 1;
+  }
+
+  setQuality(quality: GraphicQuality) {
+    this.stars.geometry.setDrawRange(0, quality === 'low' ? 550 : quality === 'medium' ? 1100 : 1800);
+    this.scenery.visible = quality !== 'low';
+    this.planet.visible = quality !== 'low';
   }
 
   setTheme(color: number) {
@@ -138,6 +201,7 @@ export class World {
   }
 
   update(dt: number, playerPos: THREE.Vector3, pulse: number) {
+    this.contactShadow.position.set(playerPos.x, 0.025, playerPos.z);
     this.time += dt;
     this.floorMat.uniforms.uTime.value = this.time;
     (this.floorMat.uniforms.uPlayer.value as THREE.Vector3).copy(playerPos);
