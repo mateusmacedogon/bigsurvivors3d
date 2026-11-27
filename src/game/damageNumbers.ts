@@ -1,3 +1,4 @@
+import { setInstanceCount, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { TEXT_FRAG, TEXT_VERT } from './shaders';
 
@@ -104,7 +105,7 @@ export class DamageNumbers {
       depthTest: false,
     });
     this.mesh = new THREE.InstancedMesh(geo, mat, this.maxDigits);
-    this.mesh.count = 0;
+    setInstanceCount(this.mesh, 0);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 50;
     scene.add(this.mesh);
@@ -193,15 +194,15 @@ export class DamageNumbers {
         idx++;
       }
     }
-    this.mesh.count = idx;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.colAttr.needsUpdate = true;
-    this.alphaAttr.needsUpdate = true;
-    this.cellAttr.needsUpdate = true;
+    setInstanceCount(this.mesh, idx);
+    uploadActiveEntries(this.mesh.instanceMatrix, idx);
+    uploadActiveEntries(this.colAttr, idx);
+    uploadActiveEntries(this.alphaAttr, idx);
+    uploadActiveEntries(this.cellAttr, idx);
   }
 
   clear() {
     for (let i = 0; i < this.pool.length; i++) this.pool[i].active = false;
-    this.mesh.count = 0;
+    setInstanceCount(this.mesh, 0);
   }
 }

@@ -1,3 +1,4 @@
+import { setBatchVisible, setInstanceCount, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA_RADIUS, ENEMY_DEFS, clamp, enemyDmgMul, enemyHpMul, enemySpeedMul, rand, type EnemyDef, type EnemyType } from './config';
@@ -6,7 +7,7 @@ import type { Beam } from './effects';
 import type { Telegraph } from './telegraphs';
 import type { Game } from './game';
 import { recordEnemyKill } from './save';
-import { contactShadowMaterial } from './modelStyle';
+import { contactShadowMaterial, sweptWing } from './modelStyle';
 
 export interface Enemy {
   id: number;
@@ -119,15 +120,15 @@ function geoFor(type: EnemyType): THREE.BufferGeometry {
         // Placa de blindagem superior
         new THREE.BoxGeometry(0.8, 0.25, 1.2).translate(0, 0.22, -0.1),
         // Asas estabilizadoras enflechadas
-        new THREE.BoxGeometry(0.7, 0.06, 0.6).rotateY(0.4).translate(0.75, 0.05, -0.3),
-        new THREE.BoxGeometry(0.7, 0.06, 0.6).rotateY(-0.4).translate(-0.75, 0.05, -0.3),
+        ...[1, -1].map(side => sweptWing(0.94, 0.09, 0.92, side)
+          .rotateY(side * 0.48).translate(side * 0.66, 0.05, -0.36)),
         // Turbinas duplas de exaustão
-        new THREE.CylinderGeometry(0.16, 0.22, 0.5, 8).rotateX(Math.PI / 2).translate(0.35, 0, -0.9),
-        new THREE.CylinderGeometry(0.16, 0.22, 0.5, 8).rotateX(Math.PI / 2).translate(-0.35, 0, -0.9),
+        ...[1, -1].map(side => new THREE.CylinderGeometry(0.16, 0.22, 0.5, 5)
+          .rotateX(Math.PI / 2).translate(side * 0.35, 0, -0.9)),
         // Leme dorsal
         new THREE.BoxGeometry(0.06, 0.45, 0.8).translate(0, 0.35, -0.4),
         // Sensor ótico frontal
-        new THREE.SphereGeometry(0.18, 8, 6).scale(1.2, 0.6, 1.2).translate(0, 0.12, 0.9),
+        new THREE.OctahedronGeometry(1).scale(0.29, 0.16, 0.34).translate(0, 0.21, 0.78),
       ];
       return mergeClean(parts);
     }
@@ -504,7 +505,7 @@ export class EnemyManager {
   constructor(scene: THREE.Scene) {
     this.shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), contactShadowMaterial(), 500);
     this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.shadows.count = 0; this.shadows.frustumCulled = false; this.shadows.renderOrder = 2;
+    setInstanceCount(this.shadows, 0); this.shadows.frustumCulled = false; this.shadows.renderOrder = 2;
     scene.add(this.shadows);
     const caps = {} as Record<EnemyType, number>;
     const meshes = {} as Record<EnemyType, THREE.InstancedMesh>;
@@ -527,7 +528,7 @@ export class EnemyManager {
       this.mats.push(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.count = 0;
+      setInstanceCount(mesh, 0);
       mesh.frustumCulled = false;
       scene.add(mesh);
       meshes[t] = mesh;
@@ -542,7 +543,7 @@ export class EnemyManager {
     this.cores = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 500);
     this.cores.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(500 * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.cores.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.cores.count = 0;
+    setInstanceCount(this.cores, 0);
     this.cores.frustumCulled = false;
     scene.add(this.cores);
 
@@ -550,7 +551,7 @@ export class EnemyManager {
     ringGeo.rotateX(Math.PI / 2);
     this.rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 200);
     this.rings.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(200 * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.rings.count = 0;
+    setInstanceCount(this.rings, 0);
     this.rings.frustumCulled = false;
     scene.add(this.rings);
 
@@ -561,6 +562,7 @@ export class EnemyManager {
     lg.setAttribute('color', this.linkCol);
     lg.setDrawRange(0, 0);
     this.links = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    setBatchVisible(this.links, false);
     this.links.frustumCulled = false;
     scene.add(this.links);
   }
@@ -1484,20 +1486,22 @@ export class EnemyManager {
 
     for (const ty of ALL_TYPES) {
       const m = this.meshes[ty];
-      m.count = counts[ty];
-      m.instanceMatrix.needsUpdate = true;
-      this.tints[ty].needsUpdate = true;
-      this.flashes[ty].needsUpdate = true;
+      setInstanceCount(m, counts[ty]);
+      uploadActiveEntries(m.instanceMatrix, m.count);
+      uploadActiveEntries(this.tints[ty], m.count);
+      uploadActiveEntries(this.flashes[ty], m.count);
     }
-    this.shadows.count = shadowCount; this.shadows.instanceMatrix.needsUpdate = true;
-    this.cores.count = coreCount;
-    this.cores.instanceMatrix.needsUpdate = true;
-    this.cores.instanceColor!.needsUpdate = true;
-    this.rings.count = ringCount;
-    this.rings.instanceMatrix.needsUpdate = true;
-    this.rings.instanceColor!.needsUpdate = true;
+    setInstanceCount(this.shadows, shadowCount);
+    uploadActiveEntries(this.shadows.instanceMatrix, shadowCount);
+    setInstanceCount(this.cores, coreCount);
+    uploadActiveEntries(this.cores.instanceMatrix, coreCount);
+    uploadActiveEntries(this.cores.instanceColor!, coreCount);
+    setInstanceCount(this.rings, ringCount);
+    uploadActiveEntries(this.rings.instanceMatrix, ringCount);
+    uploadActiveEntries(this.rings.instanceColor!, ringCount);
+    setBatchVisible(this.links, linkCount > 0);
     this.links.geometry.setDrawRange(0, linkCount * 2);
-    this.linkPos.needsUpdate = true;
-    this.linkCol.needsUpdate = true;
+    uploadActiveEntries(this.linkPos, linkCount * 2);
+    uploadActiveEntries(this.linkCol, linkCount * 2);
   }
 }

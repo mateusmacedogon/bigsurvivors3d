@@ -83,7 +83,7 @@ export class Boss {
         uRage: { value: 0 },
       },
     });
-    this.core = new THREE.Mesh(new THREE.SphereGeometry(2.6, 40, 32), this.coreMat);
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(2.6, 32, 20), this.coreMat);
     this.body.add(this.core);
     this.cageMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc040).multiplyScalar(2), wireframe: true, transparent: true, opacity: 0.45 });
     this.cage = new THREE.Mesh(new THREE.IcosahedronGeometry(3.35, 1), this.cageMat);
@@ -142,7 +142,7 @@ export class Boss {
 
       // Anéis de contenção magnética
       for (let r = 0; r < 3; r++) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.045, 6, 16), goldLed);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.045, 4, 12), goldLed);
         ring.position.set(0, 0, 3.3 + r * 0.35);
         genPivot.add(ring);
       }
@@ -175,6 +175,11 @@ export class Boss {
         const wingLed = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.12), goldLed);
         wingLed.position.set(0, 0, 0.25);
         wingPlate.add(wingLed);
+
+        const inlay = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 1.05), goldLed);
+        inlay.position.set(side * 0.75, 1.01, 0);
+        inlay.rotation.y = -side * 0.55;
+        plate.add(inlay);
 
         // Espinho secundário lateral
         const sideSpike = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 5), hull);
@@ -253,7 +258,7 @@ export class Boss {
     for (const d of ringDefs) {
       const pivot = new THREE.Group();
       pivot.rotation.set(d.tx, 0, d.tz);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(d.r, d.tube, 10, 80), ringMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(d.r, d.tube, 6, 56), ringMat);
       ring.rotation.x = Math.PI / 2;
       pivot.add(ring);
 

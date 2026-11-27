@@ -1,3 +1,4 @@
+import { setBatchVisible, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { PARTICLE_FRAG, PARTICLE_VERT } from './shaders';
 
@@ -69,6 +70,7 @@ export class ParticleSystem {
       blending: THREE.AdditiveBlending,
     });
     this.points = new THREE.Points(geo, mat);
+    setBatchVisible(this.points, false);
     this.points.frustumCulled = false;
     this.points.renderOrder = 20;
     scene.add(this.points);
@@ -171,11 +173,12 @@ export class ParticleSystem {
       this.size[i] = this.shrink[i] ? this.size0[i] * (0.35 + 0.65 * t) : this.size0[i];
     }
     this.count = n;
-    this.posAttr.needsUpdate = true;
-    this.colAttr.needsUpdate = true;
-    this.sizeAttr.needsUpdate = true;
-    this.alphaAttr.needsUpdate = true;
+    uploadActiveEntries(this.posAttr, n);
+    uploadActiveEntries(this.colAttr, n);
+    uploadActiveEntries(this.sizeAttr, n);
+    uploadActiveEntries(this.alphaAttr, n);
     this.points.geometry.setDrawRange(0, n);
+    setBatchVisible(this.points, n > 0);
   }
 
   private copy(from: number, to: number) {
@@ -199,5 +202,6 @@ export class ParticleSystem {
   clear() {
     this.count = 0;
     this.points.geometry.setDrawRange(0, 0);
+    setBatchVisible(this.points, false);
   }
 }

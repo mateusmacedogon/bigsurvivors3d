@@ -465,6 +465,7 @@ uniform vec4 uShock[4];
 varying vec2 vUv;
 void main() {
   vec2 uv = vUv;
+  #if !LOW_COST_FX
   vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
   vec2 distortion = vec2(0.0);
   for (int i = 0; i < 4; i++) {
@@ -475,17 +476,24 @@ void main() {
     distortion += delta / max(distanceToBlast, 0.001) / aspect * ring * shock.w * (1.0 - shock.z) * 0.008;
   }
   uv = clamp(uv + clamp(distortion, vec2(-0.012), vec2(0.012)), vec2(0.001), vec2(0.999));
+  #endif
   vec2 dir = uv - 0.5;
   float dist = length(dir);
+  #if LOW_COST_FX
+  vec3 col = texture2D(tDiffuse, uv).rgb;
+  #else
   float ca = uChroma * (0.0015 + dist * 0.02);
   vec3 col;
   col.r = texture2D(tDiffuse, uv + dir * ca).r;
   col.g = texture2D(tDiffuse, uv).g;
   col.b = texture2D(tDiffuse, uv - dir * ca).b;
+  #endif
   float vig = 1.0 - smoothstep(0.35, 1.05, dist * 1.45) * uVignette;
   col *= max(0.0, vig);
+  #if !LOW_COST_FX
   float g = fract(sin(dot(uv * uResolution + vec2(uTime * 131.0, uTime * 71.0), vec2(12.9898, 78.233))) * 43758.5453);
   col += (g - 0.5) * uGrain;
+  #endif
   col = max(vec3(0.0), col);
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(col, vec3(lum), uDesat);

@@ -1,3 +1,4 @@
+import { setInstanceCount, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA_RADIUS, clamp } from './config';
@@ -102,7 +103,7 @@ export class PickupSystem {
       };
       const m = new THREE.InstancedMesh(geo, mat, count);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-      m.count = 0;
+      setInstanceCount(m, 0);
       m.frustumCulled = false;
       scene.add(m);
       return m;
@@ -354,14 +355,14 @@ export class PickupSystem {
     }
     for (const k of KINDS) {
       const m = this.meshes[k];
-      m.count = counts[k];
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.needsUpdate = true;
+      setInstanceCount(m, counts[k]);
+      uploadActiveEntries(m.instanceMatrix, m.count);
+      uploadActiveEntries(m.instanceColor!, m.count);
     }
   }
 
   clear() {
     for (const p of this.pool) p.active = false;
-    for (const k of KINDS) this.meshes[k].count = 0;
+    for (const k of KINDS) setInstanceCount(this.meshes[k], 0);
   }
 }

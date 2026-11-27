@@ -1,3 +1,4 @@
+import { setInstanceCount, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { CORE_VERT, RIBBON_FRAG, RIBBON_VERT } from './shaders';
 
@@ -581,7 +582,7 @@ export class DebrisPool {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.4, emissive: 0x000000 });
     this.mesh = new THREE.InstancedMesh(geo, mat, this.max);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 3), 3);
-    this.mesh.count = 0;
+    setInstanceCount(this.mesh, 0);
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
     // x,y,z, vx,vy,vz, rx,ry,rz, wx,wy,wz, life, scale, r,g,b  => 17 floats
@@ -631,10 +632,10 @@ export class DebrisPool {
       this.mesh.instanceColor!.setXYZ(k, d[i + 14] * 1.5, d[i + 15] * 1.5, d[i + 16] * 1.5);
     }
     this.count = n;
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor!.needsUpdate = true;
+    setInstanceCount(this.mesh, n);
+    uploadActiveEntries(this.mesh.instanceMatrix, n);
+    uploadActiveEntries(this.mesh.instanceColor!, n);
   }
 
-  clear() { this.count = 0; this.mesh.count = 0; }
+  clear() { this.count = 0; setInstanceCount(this.mesh, 0); }
 }

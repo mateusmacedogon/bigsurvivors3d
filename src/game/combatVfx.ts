@@ -1,3 +1,4 @@
+import { setBatchVisible, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import type { GraphicQuality } from './settings';
 
@@ -117,6 +118,7 @@ class SpriteBatch {
       blending: smoke ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
     this.mesh = new THREE.Mesh(geo, mat);
+    setBatchVisible(this.mesh, false);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = smoke ? 7 : 11;
     scene.add(this.mesh);
@@ -158,14 +160,13 @@ class SpriteBatch {
       this.age.setXY(i, t, p.seed);
     }
     for (const attr of [this.center, this.tint, this.direction, this.shape, this.age]) {
-      attr.clearUpdateRanges();
-      if (this.count) attr.addUpdateRange(0, this.count * attr.itemSize);
-      attr.needsUpdate = true;
+      uploadActiveEntries(attr, this.count);
     }
     this.mesh.geometry.instanceCount = this.count;
+    setBatchVisible(this.mesh, this.count > 0);
   }
 
-  clear() { this.count = 0; this.births = 0; this.mesh.geometry.instanceCount = 0; }
+  clear() { this.count = 0; this.births = 0; this.mesh.geometry.instanceCount = 0; setBatchVisible(this.mesh, false); }
   dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 

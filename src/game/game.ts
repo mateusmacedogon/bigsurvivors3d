@@ -162,6 +162,7 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.45, 0.40, 0.85);
     this.composer.addPass(this.bloom);
     this.fxPass = new ShaderPass({
+      defines: { LOW_COST_FX: 0 },
       uniforms: {
         tDiffuse: { value: null },
         uTime: { value: 0 },
@@ -221,6 +222,7 @@ export class Game {
     this.audio.setMasterVolume(s.masterVolume);
     this.audio.setMusicVolume(s.musicVolume);
     this.audio.setSfxVolume(s.sfxVolume);
+    const qualityChanged = this.graphicsQuality !== s.graphicsQuality;
     this.graphicsQuality = s.graphicsQuality;
     this.vfx.setQuality(s.graphicsQuality);
     this.world.setQuality(s.graphicsQuality);
@@ -229,17 +231,17 @@ export class Game {
       this.renderer.setPixelRatio(pixelRatio);
       this.composer.setPixelRatio(pixelRatio);
       this.onResize();
+    } else if (qualityChanged) {
+      this.resizeBloom();
     }
-    this.bloom.enabled = s.graphicsQuality !== 'low';
+    const low = s.graphicsQuality === 'low';
+    this.bloom.enabled = !low;
+    this.fxaaPass.enabled = !low;
+    if (this.fxPass.material.defines.LOW_COST_FX !== Number(low)) {
+      this.fxPass.material.defines.LOW_COST_FX = Number(low);
+      this.fxPass.material.needsUpdate = true;
+    }
     this.numbers.mode = s.damageNumbers;
-    if (this.bloom) {
-      if (s.graphicsQuality === 'low') this.bloom.strength = 0.18;
-      else if (s.graphicsQuality === 'medium') this.bloom.strength = 0.32;
-      else if (s.graphicsQuality === 'high') this.bloom.strength = 0.45;
-    }
-    if (this.fxaaPass) {
-      this.fxaaPass.enabled = s.graphicsQuality !== 'low';
-    }
     if (this.player) {
       this.player.aimMode = s.aimMode;
     }
@@ -250,11 +252,18 @@ export class Game {
     this.damageBreakdown[weaponSource] = (this.damageBreakdown[weaponSource] || 0) + amount;
   }
 
+  private resizeBloom() {
+    const scale = this.graphicsQuality === 'low' ? 0 : this.graphicsQuality === 'medium' ? 0.65 : 1;
+    const ratio = this.renderer.getPixelRatio() * scale;
+    this.bloom.setSize(Math.max(1, Math.round(window.innerWidth * ratio)), Math.max(1, Math.round(window.innerHeight * ratio)));
+  }
+
   private onResize = () => {
     const w = window.innerWidth, h = window.innerHeight;
     const pr = this.renderer.getPixelRatio();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    this.resizeBloom();
     this.camera.camera.aspect = w / h;
     this.camera.camera.updateProjectionMatrix();
     (this.fxPass.uniforms.uResolution.value as THREE.Vector2).set(w, h);
@@ -584,9 +593,14 @@ export class Game {
     const u = this.fxPass.uniforms;
     for (let i = 0; i < this.screenShocks.length; i++) {
       const s = this.screenShocks[i];
+      if (s.age >= 1 || this.graphicsQuality === 'low') {
+        s.age = 1;
+        this.shockUniforms[i].w = 0;
+        continue;
+      }
       s.age = Math.min(1, s.age + realDt / 0.65);
       this.shockProjection.copy(s.position).project(this.camera.camera);
-      const visible = s.age < 1 && Math.abs(this.shockProjection.z) <= 1 && this.graphicsQuality !== 'low';
+      const visible = s.age < 1 && Math.abs(this.shockProjection.z) <= 1;
       this.shockUniforms[i].set(this.shockProjection.x * 0.5 + 0.5, this.shockProjection.y * 0.5 + 0.5, s.age, visible ? s.power : 0);
     }
     u.uTime.value += realDt;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { HeroId } from './config';
-import { articulate, batchModel } from './modelStyle';
+import { armorBox, articulate, batchModel } from './modelStyle';
 
 export interface ShipAnimState {
   firing: number;
@@ -66,6 +66,12 @@ function box(
   m.position.set(x, y, z);
   if (rx || ry || rz) m.rotation.set(rx, ry, rz);
   return m;
+}
+
+function armor(w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number) {
+  const panel = new THREE.Mesh(armorBox(w, h, d), material);
+  panel.position.set(x, y, z);
+  return panel;
 }
 
 function cyl(
@@ -135,7 +141,7 @@ function buildBig(): ShipRig {
   const accent = 0x80f5ff;
   const g = new THREE.Group();
   const hPrimary = hull(0x131928, 0.9, 0.25);
-  const hSecondary = hull(0x222c42, 0.85, 0.32);
+  const hSecondary = hull(0x405976, 0.72, 0.34);
   const hDark = hull(0x0a0d16, 0.95, 0.2);
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0x90a8c0, metalness: 0.95, roughness: 0.12 });
   const leds: THREE.MeshBasicMaterial[] = [];
@@ -168,28 +174,28 @@ function buildBig(): ShipRig {
   }
 
   // Seção central da fuselagem
-  const midFuselage = box(1.05, 0.6, 2.0, hPrimary, 0, 0.05, -0.4);
+  const midFuselage = new THREE.Mesh(armorBox(1.05, 0.6, 2), hPrimary);
+  midFuselage.position.set(0, 0.05, -0.4);
   g.add(midFuselage);
-  edges(midFuselage, color, 1.2);
 
   // Placas chanfradas superiores
-  const dorsalCarapace = box(0.72, 0.22, 1.6, hSecondary, 0, 0.38, -0.3);
+  const dorsalCarapace = new THREE.Mesh(armorBox(0.84, 0.22, 1.65), hSecondary);
+  dorsalCarapace.position.set(0, 0.38, -0.18);
   g.add(dorsalCarapace);
 
   // Cockpit facetado com interior brilhante
-  const cockpitGlass = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.4, 6), glass(color, 0.88));
-  cockpitGlass.rotation.x = Math.PI / 2;
-  cockpitGlass.scale.set(1, 0.65, 1);
-  cockpitGlass.position.set(0, 0.34, 0.35);
+  const cockpitGlass = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), glass(0x168aaa, 0.80));
+  cockpitGlass.scale.set(0.34, 0.28, 0.65);
+  cockpitGlass.position.set(0, 0.48, 0.24);
   g.add(cockpitGlass);
 
   // Núcleo de interface piloto interna
   const pilotCore = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), L(accent, 3.5));
-  pilotCore.position.set(0, 0.32, 0.3);
+  pilotCore.position.set(0, 0.51, 0.3);
   g.add(pilotCore);
 
   // Espinha dorsal de resfriamento com conduítes neon
-  const spineRidge = box(0.12, 0.1, 2.4, L(), 0, 0.48, -0.5);
+  const spineRidge = box(0.12, 0.1, 1.2, L(), 0, 0.48, -1.04);
   g.add(spineRidge);
 
   // 2. Asas Diedro com Ailerons e Ranhuras LED
@@ -201,6 +207,8 @@ function buildBig(): ShipRig {
     // Asa principal em formato delta agressivo
     const wingMain = box(1.85, 0.08, 1.25, hPrimary, side * 0.95, 0, -0.4);
     wingGroup.add(wingMain);
+    const wingPanel = box(1.34, 0.035, 0.48, hSecondary, side * 0.92, 0.051, -0.46, 0, side * 0.12);
+    wingGroup.add(wingPanel);
     edges(wingMain, color, 1.3);
 
     // Borda de ataque com conduíte de luz neon
@@ -251,7 +259,7 @@ function buildBig(): ShipRig {
     thrusterPod.add(cowl);
 
     // Anel de exaustão de titânio
-    const nozzRing = torus(0.31, 0.04, 8, 16, chromeMat, 0, 0, -0.5, Math.PI / 2);
+    const nozzRing = torus(0.31, 0.055, 4, 12, chromeMat, 0, 0, -0.5);
     thrusterPod.add(nozzRing);
 
     // Palhetas de empuxo vetorial
@@ -305,7 +313,7 @@ function buildOtton(): ShipRig {
   const accent = 0xff9a2a;
   const g = new THREE.Group();
   const hHeavy = hull(0x241113, 0.92, 0.35);
-  const hPlate = hull(0x38171a, 0.9, 0.28);
+  const hPlate = hull(0x71382e, 0.9, 0.28);
   const hJoint = hull(0x100808, 0.95, 0.15);
   const leds: THREE.MeshBasicMaterial[] = [];
   const blades: THREE.Mesh[] = [];
@@ -334,7 +342,7 @@ function buildOtton(): ShipRig {
   }
 
   // Placas de Blindagem Reativa Chanfradas no Teto
-  const plate1 = box(1.35, 0.22, 1.5, hPlate, 0, 0.48, -0.3);
+  const plate1 = armor(1.35, 0.22, 1.5, hPlate, 0, 0.48, -0.3);
   g.add(plate1);
   const plate2 = box(1.0, 0.18, 1.0, hHeavy, 0, 0.65, -0.4);
   g.add(plate2);
@@ -383,7 +391,7 @@ function buildOtton(): ShipRig {
     arm.add(conduit);
 
     // Protetor do punho
-    const gauntlet = box(0.5, 0.5, 0.4, hPlate, 0, 0, 1.4);
+    const gauntlet = armor(0.5, 0.5, 0.4, hPlate, 0, 0, 1.4);
     arm.add(gauntlet);
 
     // Lâmina de Plasma Dupla Gigantesca
@@ -472,7 +480,7 @@ function buildThiago(): ShipRig {
   const bioCoreColor = 0xb4ff38;
   const g = new THREE.Group();
   const hChitin = hull(0x122218, 0.9, 0.3);
-  const hPlate = hull(0x1d3626, 0.82, 0.35);
+  const hPlate = hull(0x42684b, 0.82, 0.35);
   const hConduit = hull(0x0a140e, 0.95, 0.18);
   const leds: THREE.MeshBasicMaterial[] = [];
   const tankMats: THREE.MeshStandardMaterial[] = [];
@@ -503,7 +511,7 @@ function buildThiago(): ShipRig {
 
   // Carapaça dorsal segmentada (exoesqueleto)
   for (let i = 0; i < 4; i++) {
-    const seg = box(0.85 - i * 0.08, 0.18, 0.5, hPlate, 0, 0.4 - i * 0.03, 0.5 - i * 0.65);
+    const seg = armor(0.85 - i * 0.08, 0.18, 0.5, hPlate, 0, 0.4 - i * 0.03, 0.5 - i * 0.65);
     g.add(seg);
     seg.add(box(0.12, 0.08, 0.45, L(bioCoreColor, 3.2), 0, 0.1, 0));
   }
@@ -545,13 +553,13 @@ function buildThiago(): ShipRig {
     });
     tankMats.push(tankMat);
 
-    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 1.4, 8, 16), tankMat);
+    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 1.4, 4, 12), tankMat);
     tank.rotation.x = Math.PI / 2;
     tank.position.set(side * 1.15, 0.08, -0.3);
     g.add(tank);
 
     // Núcleo líquido incandescente interno
-    const liquid = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.3, 6, 12), L(bioCoreColor, 3.5));
+    const liquid = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.3, 3, 10), L(bioCoreColor, 3.5));
     liquid.rotation.x = Math.PI / 2;
     liquid.position.copy(tank.position);
     g.add(liquid);
@@ -612,7 +620,7 @@ function buildPietro(): ShipRig {
   const gold = 0xffd040;
   const g = new THREE.Group();
   const voidHull = hull(0x150b24, 0.95, 0.22);
-  const runeHull = hull(0x24123d, 0.9, 0.28);
+  const runeHull = hull(0x523c77, 0.9, 0.28);
   const leds: THREE.MeshBasicMaterial[] = [];
   const shards: THREE.Mesh[] = [];
 
@@ -628,7 +636,7 @@ function buildPietro(): ShipRig {
 
   // Lado esquerdo e direito do monólito dividido (sanctum interior exposto)
   for (const side of [-1, 1]) {
-    const column = box(0.32, 2.3, 0.5, voidHull, side * 0.3, 0, 0);
+    const column = armor(0.32, 2.3, 0.5, voidHull, side * 0.3, 0, 0);
     monolithGroup.add(column);
     edges(column, color, 2.0);
 
@@ -694,7 +702,7 @@ function buildPietro(): ShipRig {
     pivot.rotation.set(d.tiltX, 0, d.tiltZ);
 
     // Aro toroidal luminoso
-    const ringMesh = torus(d.r, d.tube, 8, 64, L(color, 2.5), 0, 0, 0, Math.PI / 2);
+    const ringMesh = torus(d.r, d.tube, 5, 40, L(color, 2.5), 0, 0, 0, Math.PI / 2);
     pivot.add(ringMesh);
 
     // Nós rúnicos posicionados no perímetro do anel
@@ -768,7 +776,7 @@ function buildCarlinhos(): ShipRig {
   edges(saucer, color, 1.3);
 
   // Anel equatorial reforçado com placas douradas
-  const beltRing = torus(1.65, 0.08, 8, 36, goldChrome, 0, 0.05, 0, Math.PI / 2);
+  const beltRing = torus(1.65, 0.08, 5, 32, goldChrome, 0, 0.05, 0, Math.PI / 2);
   beltRing.scale.set(1.05, 1.05, 1);
   g.add(beltRing);
 
@@ -784,19 +792,19 @@ function buildCarlinhos(): ShipRig {
   // 2. Cúpula Central de Compaixão Translúcida
   const dome = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), glass(0xffd700, 0.88));
   dome.scale.set(1.0, 0.75, 1.0);
-  dome.position.set(0, 0.32, 0);
+  dome.position.set(0, 0.64, 0);
   g.add(dome);
 
   // Núcleo de Bondade (Coração Energético Radiante)
   const heartCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 2), L(accent, 4.0));
-  heartCore.position.set(0, 0.34, 0);
+  heartCore.position.set(0, 0.77, 0);
   g.add(heartCore);
 
   // 3. Halo / Anel Flutuante de Bondade que Orbita a Nave
   const haloGroup = new THREE.Group();
   haloGroup.position.set(0, 0.25, 0);
   g.add(haloGroup);
-  const haloMesh = torus(1.95, 0.045, 8, 48, L(accent, 3.2), 0, 0, 0, Math.PI / 2);
+  const haloMesh = torus(1.95, 0.045, 5, 36, L(accent, 3.2), 0, 0, 0, Math.PI / 2);
   haloGroup.add(haloMesh);
 
   // Micro-orbes flutuantes no anel
@@ -873,7 +881,7 @@ function buildMacedo(): ShipRig {
   const accent = 0x88eeff;
   const g = new THREE.Group();
   const hPrimary = hull(0x0e1824, 0.9, 0.24);
-  const hSecondary = hull(0x182c3e, 0.86, 0.28);
+  const hSecondary = hull(0x345773, 0.86, 0.28);
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0x98c0d8, metalness: 0.95, roughness: 0.12 });
   const leds: THREE.MeshBasicMaterial[] = [];
   const afterburners: THREE.Mesh[] = [];
@@ -893,7 +901,7 @@ function buildMacedo(): ShipRig {
   edges(mainHull, color, 1.4);
 
   // Blindagem dorsal com canaletas de resfriamento
-  const dorsalPlates = box(0.72, 0.16, 1.8, hSecondary, 0, 0.28, -0.3);
+  const dorsalPlates = armor(0.72, 0.16, 1.8, hSecondary, 0, 0.28, -0.3);
   g.add(dorsalPlates);
   dorsalPlates.add(box(0.1, 0.06, 1.6, L(accent, 3.2), 0, 0.1, 0));
 
@@ -919,7 +927,7 @@ function buildMacedo(): ShipRig {
   dishGroup.rotation.x = -0.35;
   mastGroup.add(dishGroup);
 
-  const dishRing = torus(0.44, 0.045, 8, 28, L(color, 3.2), 0, 0, 0, 0);
+  const dishRing = torus(0.44, 0.045, 5, 24, L(color, 3.2), 0, 0, 0, 0);
   dishGroup.add(dishRing);
   const dishBack = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), glass(color, 0.75));
   dishBack.scale.set(1, 1, 0.3);
@@ -1129,7 +1137,7 @@ function buildRoberto(): ShipRig {
   const accent = 0x80e5ff;
   const g = new THREE.Group();
   const hPrimary = hull(0x161b24, 0.92, 0.22);
-  const hSecondary = hull(0x242d3d, 0.88, 0.28);
+  const hSecondary = hull(0x435371, 0.88, 0.28);
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xb0c4de, metalness: 0.96, roughness: 0.1 });
   const leds: THREE.MeshBasicMaterial[] = [];
   const afterburners: THREE.Mesh[] = [];
@@ -1141,7 +1149,7 @@ function buildRoberto(): ShipRig {
   };
 
   // 1. Fuselagem Central Facetada - Agulha Elétrica
-  const fuselage = box(0.75, 0.35, 2.6, hPrimary, 0, 0.12, 0);
+  const fuselage = armor(0.75, 0.35, 2.6, hPrimary, 0, 0.12, 0);
   g.add(fuselage);
   edges(fuselage, color, 1.4);
 
@@ -1187,7 +1195,7 @@ function buildRoberto(): ShipRig {
 
     // Anéis condensadores de alta tensão
     for (let r = -0.35; r <= 0.35; r += 0.22) {
-      pylon.add(torus(0.14, 0.028, 6, 12, L(accent, 3.5), 0, 0, r, Math.PI / 2));
+      pylon.add(torus(0.14, 0.028, 4, 10, L(accent, 3.5), 0, 0, r, Math.PI / 2));
     }
 
     // Eletrodo de ponta emissor de raio
@@ -1264,7 +1272,7 @@ function buildKaio(): ShipRig {
   const accent = 0xffaa00;
   const g = new THREE.Group();
   const hPrimary = hull(0x221310, 0.9, 0.28);
-  const hSecondary = hull(0x351a14, 0.85, 0.32);
+  const hSecondary = hull(0x713c28, 0.85, 0.32);
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x4a322c, metalness: 0.88, roughness: 0.35 });
   const leds: THREE.MeshBasicMaterial[] = [];
   const afterburners: THREE.Mesh[] = [];
@@ -1281,7 +1289,7 @@ function buildKaio(): ShipRig {
   edges(chassis, color, 1.4);
 
   // Nariz em grelha / chaminé de exaustão térmica
-  const nose = box(0.8, 0.35, 0.9, hSecondary, 0, 0.15, 1.4);
+  const nose = armor(0.8, 0.35, 0.9, hSecondary, 0, 0.15, 1.4);
   g.add(nose);
   edges(nose, color, 1.5);
 
@@ -1291,7 +1299,7 @@ function buildKaio(): ShipRig {
   }
 
   // Canopy de magma reforçado
-  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), glass(0xff3300, 0.92));
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 5), glass(0xff3300, 0.92));
   cockpit.scale.set(0.9, 0.6, 1.4);
   cockpit.position.set(0, 0.38, 0.2);
   g.add(cockpit);

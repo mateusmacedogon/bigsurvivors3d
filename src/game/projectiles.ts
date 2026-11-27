@@ -1,3 +1,4 @@
+import { setInstanceCount, uploadActiveEntries } from './bufferUpdates';
 import * as THREE from 'three';
 import { ARENA_RADIUS, clamp, rand } from './config';
 import { GLYPH_FRAG, GLYPH_VERT } from './shaders';
@@ -114,7 +115,7 @@ export class ProjectileSystem {
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.count = 0;
+      setInstanceCount(m, 0);
       m.frustumCulled = false;
       scene.add(m);
       return m;
@@ -164,7 +165,7 @@ export class ProjectileSystem {
     const shGeo = new THREE.CircleGeometry(0.6, 16);
     shGeo.rotateX(-Math.PI / 2);
     this.shadow = new THREE.InstancedMesh(shGeo, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6 }), 120);
-    this.shadow.count = 0;
+    setInstanceCount(this.shadow, 0);
     this.shadow.frustumCulled = false;
     this.shadow.renderOrder = 4;
     scene.add(this.shadow);
@@ -746,13 +747,13 @@ export class ProjectileSystem {
     }
     for (const k of KINDS) {
       const m = this.meshes[k];
-      m.count = counts[k];
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.needsUpdate = true;
+      setInstanceCount(m, counts[k]);
+      uploadActiveEntries(m.instanceMatrix, m.count);
+      uploadActiveEntries(m.instanceColor!, m.count);
     }
-    this.cellAttr.needsUpdate = true;
-    this.shadow.count = shadowCount;
-    this.shadow.instanceMatrix.needsUpdate = true;
+    uploadActiveEntries(this.cellAttr, counts.rune);
+    setInstanceCount(this.shadow, shadowCount);
+    uploadActiveEntries(this.shadow.instanceMatrix, shadowCount);
   }
 
   fireRailgun(x: number, z: number, angle: number, dmg: number, evolved: boolean, game: Game) {

@@ -14,6 +14,9 @@
 <nav><strong>Hangar visual · modelos e desempenho</strong><br>
   <select id="hero" aria-label="Nave"><option value="all">Frota completa</option>
     <option>big</option><option>otton</option><option>thiago</option><option>pietro</option><option>carlinhos</option><option>macedo</option><option>roberto</option><option>kaio</option><option value="boss">Chefe</option><option value="enemies">Invasores</option>
+    <option value="patrol">Patrulha · 8 invasores</option>
+    <option value="wave">Onda · 220 invasores</option>
+    <option value="encounter">Confronto com chefe</option>
   </select>
   <button id="test">Validar modelos</button><button id="image">Salvar imagem</button>
   <output>Carregando…</output>
@@ -48,7 +51,28 @@
   }
   function show(value) {
     clear();
-    if (value === 'boss') {
+    if (['patrol', 'wave', 'encounter'].includes(value)) {
+      const rig = buildShip('big'); rigs.push(rig); scene.add(rig.group);
+      rig.group.position.set(0, 1.5, 6);
+      const old = new Set(scene.children); enemies = new EnemyManager(scene);
+      scene.children.filter(o => !old.has(o)).forEach(o => o.userData.previewEnemy = true);
+      const count = value === 'wave' ? 220 : 8;
+      const columns = count === 220 ? 20 : 4;
+      for (let i = 0; i < count; i++) {
+        const x = (i % columns - (columns - 1) / 2) * 2.6;
+        const z = -Math.floor(i / columns) * 2.4;
+        const e = enemies.spawn('normal', x, z, 1);
+        e.spawnT = 0; e.angle = Math.atan2(-x, 6 - z);
+      }
+      enemies.render(null);
+      if (value === 'encounter') {
+        boss = new Boss(scene, 0, -11); boss.group.position.set(0, 4, -11);
+      }
+      camera.position.set(0, 38, 25); camera.lookAt(0, 0, -9);
+      render();
+      const { calls, triangles } = renderer.info.render;
+      output.textContent = `${calls} desenhos · ${triangles} triângulos · ${renderer.info.memory.geometries} geometrias`;
+    } else if (value === 'boss') {
       boss = new Boss(scene, 0, 0); boss.group.position.y = 5; boss.glowRing.position.y = 0.12;
       camera.position.set(19, 19, 26); camera.lookAt(0, 4, 0);
       output.textContent = JSON.stringify(boss.group.userData.modelStats);
@@ -128,6 +152,9 @@
       enemies.render(null); render();
       assert(enemies.shadows.count === 220 && enemies.meshes.normal.count === 220 && renderer.info.render.calls < 30, '220 invasores com sombras em lotes e menos de 30 desenhos de cena');
       enemies.clear(); assert(enemies.shadows.count === 0, 'Sombras desaparecem ao reiniciar');
+      assert(Object.values(enemies.meshes).every(mesh => !mesh.visible) && !enemies.shadows.visible, 'Lotes vazios saem da fila de desenho');
+      enemies.spawn('normal', 0, 0, 1); enemies.render(null);
+      assert(enemies.meshes.normal.visible && enemies.shadows.visible && !enemies.meshes.tank.visible, 'Repovoar a onda reativa apenas os lotes em uso');
       const oldChildren = new Set(scene.children); const pickups = new PickupSystem(scene);
       for (const [kind, mesh] of Object.entries(pickups.meshes)) {
         assert(mesh.geometry.getAttribute('position').count > 36, kind + ': coletável detalhado, sem fallback');
